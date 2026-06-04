@@ -199,6 +199,16 @@
       <div class="chart-wrap"><canvas id="q4q1Chart" height="160"></canvas></div>
     </div>
   </div>
+
+  <div class="card" style="margin-top:16px;">
+    <div class="card-title">Sales by Store by Month
+      <span class="ctrl-row" style="gap:4px;">
+        <button class="ctrl-btn active" onclick="toggleStoreChart('units',this)">Units</button>
+        <button class="ctrl-btn gold-btn" onclick="toggleStoreChart('revenue',this)">Revenue</button>
+      </span>
+    </div>
+    <div class="chart-wrap"><canvas id="storeMonthChart" height="110"></canvas></div>
+  </div>
 </div>
 
 <!-- ============================================================ TOP SELLERS PAGE -->
@@ -413,6 +423,70 @@ function initOverview(){
     scales:{y:{grid:{color:'#ddd9d0'},ticks:{callback:function(v){return fmtRev(v);}},position:'left'},
     y1:{grid:{display:false},ticks:{callback:function(v){return fmt(v);}},position:'right'}}}
   });
+
+  buildStoreMonthChart();
+}
+
+var storeMetric = 'units';
+
+function buildStoreMonthChart(){
+  var months = RAW.months;
+  var stores = RAW.store_cols;
+  var monthColors = [
+    'rgba(10,124,112,0.85)','rgba(10,124,112,0.60)','rgba(10,124,112,0.38)',
+    'rgba(184,115,20,0.85)','rgba(184,115,20,0.60)','rgba(184,115,20,0.38)'
+  ];
+  var monthBorders = ['#0a7c70','#0a7c70','#0a7c70','#b87314','#b87314','#b87314'];
+  var datasets = months.map(function(m,i){
+    return {
+      label: m,
+      data: stores.map(function(s){ return RAW.branch_monthly[m][s]||0; }),
+      backgroundColor: monthColors[i],
+      borderColor: monthBorders[i],
+      borderWidth: 1,
+      borderRadius: 3
+    };
+  });
+  var ctx = document.getElementById('storeMonthChart').getContext('2d');
+  window.storeMonthChartInst = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: stores, datasets: datasets },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10 } },
+        tooltip: { callbacks: { label: function(c){ return c.dataset.label+': '+fmt(c.raw)+' units'; } } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: '#ddd9d0' }, ticks: { callback: function(v){ return fmt(v); } } }
+      }
+    }
+  });
+}
+
+function toggleStoreChart(m, btn){
+  storeMetric = m;
+  document.querySelectorAll('[onclick^="toggleStoreChart"]').forEach(function(b){ b.classList.remove('active'); });
+  btn.classList.add('active');
+  var months = RAW.months;
+  var stores = RAW.store_cols;
+  months.forEach(function(mo, i){
+    var vals;
+    if(m === 'units'){
+      vals = stores.map(function(s){ return RAW.branch_monthly[mo][s]||0; });
+    } else {
+      var monthTotals = RAW.monthly_totals.find(function(r){ return r.Date===mo; });
+      var revPerUnit = monthTotals && monthTotals.Total>0 ? monthTotals.Revenue / monthTotals.Total : 0;
+      vals = stores.map(function(s){ return Math.round((RAW.branch_monthly[mo][s]||0) * revPerUnit); });
+    }
+    window.storeMonthChartInst.data.datasets[i].data = vals;
+  });
+  window.storeMonthChartInst.options.scales.y.ticks.callback = m==='units' ? function(v){return fmt(v);} : function(v){return fmtRev(v);};
+  window.storeMonthChartInst.options.plugins.tooltip.callbacks.label = m==='units'
+    ? function(c){ return c.dataset.label+': '+fmt(c.raw)+' units'; }
+    : function(c){ return c.dataset.label+': '+fmtRev(c.raw); };
+  window.storeMonthChartInst.update();
 }
 
 var trendQuarter = 'all';
